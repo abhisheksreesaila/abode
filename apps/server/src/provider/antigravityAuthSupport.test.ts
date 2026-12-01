@@ -647,6 +647,49 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
       }),
   );
 
+  it.effect.skipIf(!symlinksSupported)(
+    "links the user's existing global rule files without replacing the profile's own",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const temporaryDirectory = yield* fs.makeTempDirectoryScoped();
+        const userHome = path.join(temporaryDirectory, "home");
+        const profileDirectory = path.join(temporaryDirectory, "profile");
+        const configRules = path.join(userHome, ".gemini", "config", "GEMINI.md");
+        const rootRules = path.join(userHome, ".gemini", "AGENTS.md");
+        const configLink = path.join(profileDirectory, "config", "GEMINI.md");
+        const rootLink = path.join(profileDirectory, "AGENTS.md");
+        const isLink = (link: string) =>
+          fs.readLink(link).pipe(
+            Effect.as(true),
+            Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(false)),
+          );
+        yield* fs.makeDirectory(path.dirname(configRules), { recursive: true });
+        yield* fs.writeFileString(configRules, "# Global rules");
+
+        yield* prepareAntigravityProfile({ profileDirectory, userHome });
+        expect(yield* fs.readLink(configLink)).toBe(configRules);
+        expect(yield* fs.readFileString(configLink)).toBe("# Global rules");
+        expect(yield* isLink(rootLink)).toBe(false);
+        expect(yield* fs.exists(path.join(profileDirectory, "GEMINI.md"))).toBe(false);
+
+        yield* fs.writeFileString(rootRules, "# Shared rules");
+        yield* fs.writeFileString(rootLink, "# Profile's own rules");
+        yield* prepareAntigravityProfile({ profileDirectory, userHome });
+        expect(yield* fs.readFileString(rootLink)).toBe("# Profile's own rules");
+
+        yield* fs.remove(configLink);
+        yield* fs.symlink(path.join(temporaryDirectory, "gone.md"), configLink);
+        yield* prepareAntigravityProfile({ profileDirectory, userHome });
+        expect(yield* fs.readLink(configLink)).toBe(configRules);
+
+        yield* fs.remove(configRules);
+        yield* prepareAntigravityProfile({ profileDirectory, userHome });
+        expect(yield* isLink(configLink)).toBe(false);
+      }),
+  );
+
   it.effect("rewrites the GCP block on every launch and never stores the API key", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

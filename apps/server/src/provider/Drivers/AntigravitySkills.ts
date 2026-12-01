@@ -34,6 +34,14 @@ export function antigravityUserSkillDirectories(
   ];
 }
 
+/** Global rule files the native loader reads from GEMINI_HOME and its config folder. */
+export function antigravityUserRuleFiles(path: Path.Path, geminiHome: string): readonly string[] {
+  return ["GEMINI.md", "AGENTS.md"].flatMap((name) => [
+    path.join(geminiHome, name),
+    path.join(geminiHome, "config", name),
+  ]);
+}
+
 const MAX_SKILL_BYTES = 1_000_000;
 const MAX_SCAN_BYTES = 8_000_000;
 const MAX_SCAN_ENTRIES = 10_000;
